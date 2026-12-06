@@ -1,0 +1,1 @@
+window.MD_META={"release":"2026-11-18.0","tile":0.25,"attivita":4775,"comuni":9,"data":"2026-12-05","esclusi":[],"tipi":{"studi":1035,"parrucchieri":1136,"aziende":1481,"immobiliare":371,"benessere":288,"viaggi":208,"caf":256},"dubbie":190,"tiles":["63_164","64_164","64_165","65_164","65_165","66_164"]};
