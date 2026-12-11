@@ -56,10 +56,10 @@
     <button class="ghost" id="listavuota" type="button">Svuota</button></div>
   <div class="pills" id="vista" role="group" aria-label="Come vedere i risultati">
     <button type="button" data-vista="elenco" aria-pressed="true">Elenco</button>
-    <button type="button" data-vista="giri" aria-pressed="false">Giri a piedi</button>
+    <button type="button" data-vista="giri" aria-pressed="false">Giri a piedi <span class="novita">Novità</span></button>
   </div>
   <div id="vicinibar" class="listabar" style="display:none"><span id="vicinitxt"></span><button class="ghost" id="vicinies" type="button">Esci</button></div>
-  <div id="girihelp" class="small" style="display:none;margin:0 0 10px">Qui le attività sono raggruppate in zone da girare a piedi (circa 300 metri tra una e l'altra): parcheggi una volta e le visiti tutte. Le zone con più attività e punteggi più alti sono in cima. Valgono i filtri qui sotto (tipo, contatto...). <button type="button" class="lnk" id="dovesono">Parti da dove sono</button> <span id="dovesonotxt"></span></div>
+  <div id="girihelp" class="small" style="display:none;margin:0 0 10px">Qui le attività sono raggruppate in zone da girare a piedi (circa 300 metri tra una e l'altra): parcheggi una volta e le visiti tutte. Le zone con più attività e punteggi più alti sono in cima. Valgono i filtri qui sotto (tipo, contatto...). <button type="button" class="lnk" id="dovesono">Parti da dove sono</button> <span class="novita">Novità</span> <span id="dovesonotxt"></span></div>
   <div class="pills" id="pills" role="group" aria-label="Quali mostrare">
     <button type="button" data-pill="">Tutte</button>
     <button type="button" data-pill="nuovo">Da lavorare</button>
@@ -76,7 +76,7 @@
       <label>Cerca nel nome<input id="q" placeholder="nome o via"></label>
       <label>Tipo di attività<select id="ftype"></select></label>
       <label>Come contattarli<select id="fcontact"><option value="">Tutti (WhatsApp, email o telefono)</option><option value="0">Solo con WhatsApp</option><option value="1">Con WhatsApp o email</option></select></label>
-      <label>Ordina per<select id="fordine"><option value="tipo">Tipo (il tuo ordine), poi punteggio</option><option value="prob">Solo punteggio (dal più alto)</option><option value="canale">Prima WhatsApp, poi email, poi telefono</option><option value="vicino">Vicine tra loro (una dopo l'altra, a piedi)</option></select></label>
+      <label>Ordina per <span class="novita">Novità</span><select id="fordine"><option value="tipo">Tipo (il tuo ordine), poi punteggio</option><option value="prob">Solo punteggio (dal più alto)</option><option value="canale">Prima WhatsApp, poi email, poi telefono</option><option value="vicino">Vicine tra loro (una dopo l'altra, a piedi) · novità</option></select></label>
       <label style="flex-direction:row;align-items:center;gap:6px;font-weight:600;display:none"><input type="checkbox" id="fgia"></label>
     </div>
   </div>
@@ -597,7 +597,7 @@ function card(l){
       <div class="act">${actions(l)}</div>
       <div class="sub">
         <a class="lnk" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query=${l.lat},${l.lon}">Mappa</a>
-        <button class="lnk" data-vicini="${esc(l.id)}">Vicini a questo (300 m)</button>
+        <button class="lnk" data-vicini="${esc(l.id)}">Vicini a questo (300 m)</button> <span class="novita">Novità</span>
         ${web&&!locInfo[l.id]?`<button class="lnk" data-leggi="${esc(l.id)}">Leggi il suo sito</button>`:''}
       </div>
       ${controlliLista(l.id)}
