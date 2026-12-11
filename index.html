@@ -135,14 +135,18 @@ const TPL0 = 'Buongiorno, sono {chi}. {frase}{spunto} La macchina Lavazza Tablì
 const FRASI0 = {
   immobiliare:'Per un\'agenzia immobiliare, un buon caffè è il primo gesto di accoglienza con chi viene a vedere una casa o a firmare: con Tablì è pronto in pochi secondi.',
   viaggi:'Per un\'agenzia viaggi, offrire un caffè a chi si siede a scegliere la vacanza fa la differenza: Tablì è elegante e si usa con un tasto.',
-  caf:'Per un CAF o un patronato, dove le persone aspettano in sala, un caffè fa passare meglio l\'attesa: Tablì è semplice, senza capsule da smaltire a parte.',
+  caf:'Per un CAF o un patronato, dove le persone aspettano in sala, un caffè fa passare meglio l\'attesa: Tablì è semplice: si mette la tab e si preme un tasto.',
   studi:'Per uno studio, un caffè buono per clienti e collaboratori, sempre pronto: Tablì è una macchina compatta e facile da tenere pulita.',
   benessere:'Per un centro benessere o una spa, il caffè è parte dell\'accoglienza e del relax: Tablì è una macchina elegante che sta bene in reception.',
   parrucchieri:'Per un salone, il caffè alle clienti durante il trattamento è un tocco in più: Tablì è compatta, elegante e semplice da pulire.',
   aziende:'Per un\'azienda, il caffè per il team e per chi viene in visita è una pausa che conta: Tablì è semplice da usare e da pulire, con componenti lavabili in lavastoviglie.'
 };
 const cfg = load('tabli_cfg', {chi:'', azienda:'', sede:'Andria', tpl:TPL0, frasi:{...FRASI0}});
-cfg.frasi = {...FRASI0, ...(cfg.frasi||{})};
+// frasi salvate nel browser: si tengono solo quelle che l'utente ha cambiato; quelle uguali a un testo di partenza
+// di una versione vecchia tornano al testo di partenza attuale
+const VECCHIE = ['Per un CAF o un patronato, dove le persone aspettano in sala, un caffè fa passare meglio l\'attesa: Tablì è semplice, senza capsule da smaltire a parte.',
+  'Per un salone, il caffè alle clienti durante il trattamento è un tocco in più: Tablì è compatta, silenziosa da usare e semplice da pulire.'];
+cfg.frasi = Object.fromEntries(Object.entries({...FRASI0, ...(cfg.frasi||{})}).map(([k,v])=>[k, VECCHIE.includes(v)?FRASI0[k]:v]));
 if(!cfg.tpl) cfg.tpl=TPL0;
 const saveCfg = () => save('tabli_cfg', cfg);
 
@@ -340,7 +344,9 @@ function spuntoDi(l){
   return '';
 }
 function msgFor(l){
-  const val={chi:chiSono(), frase:cfg.frasi[l.type]||'', spunto:spuntoDi(l), nome:l.nome};
+  // nel tipo CAF ci sono anche i commercialisti: a loro va la frase degli studi
+  const tipoFrase = l.type==='caf' && l.nome && !/\b(caa?f|patronat\w*|inca|acli|cisl|cgil|uil|unsic|enapa|enasc|sinalp|fenapi)\b/i.test(l.nome) && !/^\[/.test(l.nome) ? 'studi' : l.type;
+  const val={chi:chiSono(), frase:cfg.frasi[tipoFrase]||'', spunto:spuntoDi(l), nome:l.nome};
   return (cfg.tpl||TPL0).replace(/\{(\w+)\}/g,(m,k)=>Object.prototype.hasOwnProperty.call(val,k)?val[k]:m).replace(/\s{2,}/g,' ').trim();
 }
 const IC={
@@ -583,7 +589,7 @@ function card(l){
       <div class="meta">${esc(TYPES[l.type].label)}${l.cat?' <span class="small">('+esc(l.cat)+')</span>':''} · ${NEAR&&NEAR.id!==l.id?'a '+metri(dist(NEAR.lat,NEAR.lon,l.lat,l.lon))+' da '+esc(NEAR.nome)+' · ':(l.km!=null?l.km+' km dal comune cercato · ':'')}${esc(l.comune||'')}${l.addr?' · '+esc(l.addr):''}</div>
       ${(l.anche||[]).length?`<div class="small">Compare anche come: ${esc(l.anche.slice(0,3).join(', '))}${l.anche.length>3?' e altri '+(l.anche.length-3):''}</div>`:''}
       <div class="small">${l.stato==='a'?'Risulta attiva nei dati del registro imprese.':'Stato al registro non noto'+(l.aff!=null?' · affidabilità dei dati '+l.aff+'/100':'')+'.'}</div>
-      <div class="proponi small">${esc(cfg.frasi[l.type]||'')}</div>
+      <div class="proponi small">${esc(cfg.frasi[l.type==='caf'&&!/\b(caa?f|patronat\w*|inca|acli|cisl|cgil|uil|unsic|enapa|enasc|sinalp|fenapi)\b/i.test(l.nome)?'studi':l.type]||'')}</div>
       <div class="small"><b>Come proporlo:</b> ${esc(ls.reparti||'')}</div>
       <div class="contacts">${contatti||'<span class="small">Nessun contatto in elenco: usa la mappa.</span>'}</div>
     </div>
