@@ -207,3 +207,5 @@ a.lnk:hover{color:var(--wine)}
 .percorso{display:inline-flex;align-items:center;padding:10px 16px;border-radius:10px;background:var(--wine);color:#fff;text-decoration:none;font-weight:600;font-size:14px}
 .tappa{display:grid;grid-template-columns:44px 1fr;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .tappa .score{display:grid;place-items:center;border-radius:50%;font-weight:700}
+.tappa.st-da{border-left:4px solid #b98a3e;padding-left:8px}.tappa.st-co{border-left:4px solid #5b6b7c;padding-left:8px}.tappa.st-tr{border-left:4px solid #1f8a5a;padding-left:8px}.tappa.st-cl{border-left:4px solid #6b3f23;padding-left:8px}.tappa.st-no{border-left:4px solid #b4412b;padding-left:8px;opacity:.7}
+.tappa .notatxt{margin-top:6px}

@@ -228,7 +228,7 @@ $('go').onclick = async ()=>{
   if(!sc && !tuttaZona) return stop(scritto ? 'Non trovo «'+scritto.slice(0,40)+'» nella zona. La zona sono i 9 comuni del cliente: scegli dall\'elenco che compare.' : 'Scrivi il nome di un comune (per esempio Barletta), scegli dall\'elenco e premi «Trova le attività».', true);
   if(!sel.length) return stop('Scegli almeno un tipo di attività.');
   const R=Math.min(30,Math.max(1,+$('radius').value||10))*1000;
-  $('go').disabled=true; CERCATO=true; MOSTRA=30; leads={}; render();
+  $('go').disabled=true; CERCATO=true; MOSTRA=30; leads={}; NEAR=null; render();
   try{
     if(!selComune && !tuttaZona) pickComune(sc);
     const g=tuttaZona ? {lat:0, lon:0, name:'tutta la zona'} : {lat:sc[3], lon:sc[4], name:sc[0]};
@@ -480,21 +480,32 @@ function filtratiOrdinati(){
 }
 // ---- giri a piedi: zone di 300 m con piu' attivita' e punteggi alti
 const metri = km => km<1 ? Math.round(km*1000/10)*10+' m' : (Math.round(km*10)/10).toString().replace('.',',')+' km';
+// Calcolo veloce: vicine trovate con una griglia (una sola volta), poi «scelta golosa pigra»: il valore di un centro
+// puo' solo scendere quando si tolgono attivita', quindi si ricalcola solo quello in cima. Risultato tenuto in memoria
+// finche' elenco e punteggi non cambiano (la pagina ridisegna spesso, per esempio a ogni sito letto).
+let GIRI_CACHE={k:'',v:[]};
 function costruisciGiri(rows){
-  const lib=rows.filter(l=>Number.isFinite(l.lat)&&Number.isFinite(l.lon)), giri=[];
+  const lib=rows.filter(l=>Number.isFinite(l.lat)&&Number.isFinite(l.lon));
   const sc=l=>leadScore(l).lead;
-  while(lib.length>=2){
-    // il centro migliore: il punto che ha intorno piu' punteggio (conta le prime 8 vicine)
-    let best=null, bv=0;
-    for(const c of lib){
-      const v=lib.filter(o=>dist(c.lat,c.lon,o.lat,o.lon)<=RAGGIO_PIEDI).map(sc).sort((a,b)=>b-a).slice(0,8);
-      const tot=v.reduce((a,b)=>a+b,0)*(v.length>=3?1:.5);
-      if(tot>bv){ bv=tot; best=c; }
-    }
-    if(!best) break;
-    let g=lib.filter(o=>dist(best.lat,best.lon,o.lat,o.lon)<=RAGGIO_PIEDI).sort((a,b)=>sc(b)-sc(a)).slice(0,8);
-    if(g.length<2){ lib.splice(lib.indexOf(best),1); continue; }
-    g.forEach(x=>lib.splice(lib.indexOf(x),1));
+  const chiave=lib.map(l=>l.id+':'+sc(l)).join(',')+'|'+(POS?POS.lat+','+POS.lon:'');
+  if(GIRI_CACHE.k===chiave) return GIRI_CACHE.v;
+  const G=0.004, cella={}, k=l=>Math.floor(l.lat/G)+'_'+Math.floor(l.lon/G);
+  lib.forEach(l=>(cella[k(l)]=cella[k(l)]||[]).push(l));
+  const vic=new Map();
+  lib.forEach(l=>{ const y=Math.floor(l.lat/G), x=Math.floor(l.lon/G), v=[];
+    for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) (cella[(y+i)+'_'+(x+j)]||[]).forEach(o=>{ if(dist(l.lat,l.lon,o.lat,o.lon)<=RAGGIO_PIEDI) v.push(o); });
+    vic.set(l,v); });
+  const preso=new Set();
+  const valore=c=>{ const v=vic.get(c).filter(o=>!preso.has(o)).map(sc).sort((a,b)=>b-a).slice(0,8); return v.length<2?0:v.reduce((a,b)=>a+b,0)*(v.length>=3?1:.5); };
+  let coda=lib.map(c=>({c,v:valore(c)})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
+  const giri=[];
+  while(coda.length){
+    const top=coda.shift(); if(preso.has(top.c)) continue;
+    const v=valore(top.c); if(v<=0) continue;
+    if(coda.length && v<coda[0].v){ top.v=v; let i=coda.findIndex(x=>x.v<=v); coda.splice(i<0?coda.length:i,0,top); continue; }
+    const g=vic.get(top.c).filter(o=>!preso.has(o)).sort((a,b)=>sc(b)-sc(a)).slice(0,8);
+    if(g.length<2) continue;
+    g.forEach(x=>preso.add(x));
     const lat=g.reduce((a,x)=>a+x.lat,0)/g.length, lon=g.reduce((a,x)=>a+x.lon,0)/g.length;
     // ordine a piedi: parte dal punto piu' lontano dal centro e va sempre al piu' vicino
     const start=g.reduce((m,x)=>dist(lat,lon,x.lat,x.lon)>dist(lat,lon,m.lat,m.lon)?x:m,g[0]);
@@ -505,14 +516,21 @@ function costruisciGiri(rows){
   }
   if(POS) giri.sort((a,b)=>dist(POS.lat,POS.lon,a.lat,a.lon)-dist(POS.lat,POS.lon,b.lat,b.lon));
   else giri.sort((a,b)=>b.tot-a.tot);
+  GIRI_CACHE={k:chiave,v:giri};
   return giri;
 }
 function viaDi(l){ const a=String(l.addr||'').split(',')[0].trim(); return a?a.replace(/\s+\d+.*$/,''):(l.comune||'zona'); }
+// Google Maps sul telefono accetta al massimo 3 tappe intermedie (5 in tutto): i giri piu' lunghi diventano due percorsi
 function urlPercorso(tappe){
   const p=tappe.map(x=>x.lat+','+x.lon);
-  let u='https://www.google.com/maps/dir/?api=1&travelmode=walking&destination='+p[p.length-1]+'&origin='+p[0];
+  let u='https://www.google.com/maps/dir/?api=1&travelmode=walking&origin='+p[0]+'&destination='+p[p.length-1];
   if(p.length>2) u+='&waypoints='+encodeURIComponent(p.slice(1,-1).join('|'));
   return u;
+}
+function linkPercorsi(tappe){
+  if(tappe.length<=5) return `<a class="percorso" target="_blank" rel="noopener noreferrer" href="${esc(urlPercorso(tappe))}">Percorso a piedi su Google Maps</a>`;
+  const pezzi=[]; for(let i=0;i<tappe.length-1;i+=4) pezzi.push([i,Math.min(i+4,tappe.length-1)]);
+  return '<div class="act" style="width:auto">'+pezzi.map(([a,b])=>`<a class="percorso" target="_blank" rel="noopener noreferrer" href="${esc(urlPercorso(tappe.slice(a,b+1)))}">A piedi: tappe ${a+1}-${b+1}</a>`).join('')+'</div>';
 }
 function cardGiro(g,i){
   const tipi={}; g.tappe.forEach(l=>tipi[l.type]=(tipi[l.type]||0)+1);
@@ -520,12 +538,12 @@ function cardGiro(g,i){
   const raggio=Math.max(...g.tappe.map(l=>dist(g.lat,g.lon,l.lat,l.lon)));
   const da=POS?` · a ${metri(dist(POS.lat,POS.lon,g.lat,g.lon))} da te`:'';
   const tappe=g.tappe.map((l,n)=>{ const ls=leadScore(l);
-    return `<div class="tappa" data-lid="${esc(l.id)}"><div class="score ${ls.classe}" style="width:40px;height:40px;font-size:15px">${ls.lead}</div>
+    return `<div class="tappa${(lista[l.id]||{}).s?' st-'+lista[l.id].s:''}" data-lid="${esc(l.id)}"><div class="score ${ls.classe}" style="width:40px;height:40px;font-size:15px">${ls.lead}</div>
       <div><b>${n+1}. ${esc(l.nome)}</b><div class="small">${esc(TYPES[l.type].label)} · ${esc(l.addr||l.comune||'')}${n?` · a ${metri(dist(g.tappe[n-1].lat,g.tappe[n-1].lon,l.lat,l.lon))} dalla tappa prima`:''}</div>
-      <div class="act" style="margin-top:6px">${actions(l)}<a class="lnk" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query=${l.lat},${l.lon}">Mappa</a></div></div></div>`; }).join('');
+      <div class="act" style="margin-top:6px">${actions(l)}<a class="lnk" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query=${l.lat},${l.lon}">Mappa</a></div>${controlliLista(l.id)}</div></div>`; }).join('');
   return `<article class="giro"><div class="girotop"><div><div class="name">Giro ${i+1}: zona ${esc(viaDi(g.centrale))}, ${esc(g.centrale.comune||'')}</div>
     <div class="meta">${g.tappe.length} attività in ${metri(raggio*2)} di larghezza${da}: ${esc(tt)}</div></div>
-    <a class="percorso" target="_blank" rel="noopener noreferrer" href="${esc(urlPercorso(g.tappe))}">Percorso a piedi su Google Maps</a></div>${tappe}</article>`;
+    ${linkPercorsi(g.tappe)}</div>${tappe}</article>`;
 }
 function card(l){
   const ls=leadScore(l), nasc=nascosto(l);
@@ -600,12 +618,12 @@ $('bfiltra').addEventListener('click',()=>{ const f=$('filtri'); f.hidden=!f.hid
 ['q','ftype','fcontact','fordine','fnasc','fgia','fstato'].forEach(id=>$(id).addEventListener('input',()=>{ MOSTRA=30; render(); }));
 $('altri').addEventListener('click',e=>{ if(e.target.id==='piu'){ MOSTRA+=30; render(); } });
 $('rows').addEventListener('change',e=>{ const t=e.target;
-  if(t.matches('[data-stato]')){ impostaStato(t.dataset.stato, t.value); const a=t.closest('article'); if(a) a.className='lead'+(t.value?' st-'+t.value:''); if($('fstato').value||SOLO_LISTA) render(); }
+  if(t.matches('[data-stato]')){ impostaStato(t.dataset.stato, t.value); const a=t.closest('[data-lid]'); if(a){ const base=a.classList.contains('tappa')?'tappa':'lead'; a.className=base+(t.value?' st-'+t.value:''); } if($('fstato').value||SOLO_LISTA) render(); }
   else if(t.matches('[data-notatesto]')){ const id=t.dataset.notatesto;
-    if(!lista[id]){ lista[id]={s:'da', n:'', t:new Date().toISOString().slice(0,10)}; const sel=t.closest('article').querySelector('[data-stato]'); if(sel) sel.value='da'; t.closest('article').classList.add('st-da'); }
+    if(!lista[id]){ lista[id]={s:'da', n:'', t:new Date().toISOString().slice(0,10)}; const box=t.closest('[data-lid]'), sel=box&&box.querySelector('[data-stato]'); if(sel) sel.value='da'; if(box) box.classList.add('st-da'); }
     lista[id].n=t.value.slice(0,600); salvaLista(); aggiornaListaBar(); }
 });
-$('rows').addEventListener('click',e=>{ const n=e.target.closest('[data-nota]'); if(n){ const t=n.closest('article').querySelector('[data-notatesto]'); t.hidden=!t.hidden; if(!t.hidden) t.focus(); } });
+$('rows').addEventListener('click',e=>{ const n=e.target.closest('[data-nota]'); if(n){ const t=n.closest('[data-lid]').querySelector('[data-notatesto]'); t.hidden=!t.hidden; if(!t.hidden) t.focus(); } });
 $('listamostra').onclick=()=>{ SOLO_LISTA=!SOLO_LISTA; MOSTRA=30; aggiornaListaBar(); render(); };
 $('listavuota').onclick=()=>{ if(Object.keys(lista).length && confirm('Svuoto tutta la lista di lavoro?')){ lista={}; salvaLista(); SOLO_LISTA=false; aggiornaListaBar(); render(); } };
 $('rows').addEventListener('click',e=>{
