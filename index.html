@@ -473,9 +473,15 @@ function filtered(){
       return TYPES[a.type].rango-TYPES[b.type].rango || sb-sa || canale(a)-canale(b) || (a.km||0)-(b.km||0);
     });
 }
+let CATENA_CACHE={k:'',v:[]};
 function filtratiOrdinati(){
   const rows=filtered();
-  if(!NEAR && $('fordine').value==='vicino'){ rows.sort((a,b)=>leadScore(b).lead-leadScore(a).lead); return catenaVicina(rows); }
+  if(!NEAR && $('fordine').value==='vicino'){
+    rows.sort((a,b)=>leadScore(b).lead-leadScore(a).lead);
+    const k=rows.map(l=>l.id).join(',')+'|'+(POS?POS.lat+','+POS.lon:'');
+    if(CATENA_CACHE.k!==k) CATENA_CACHE={k, v:catenaVicina(rows).map(l=>l.id)};
+    return CATENA_CACHE.v.map(id=>leads[id]).filter(Boolean);
+  }
   return rows;
 }
 // ---- giri a piedi: zone di 300 m con piu' attivita' e punteggi alti
@@ -519,7 +525,22 @@ function costruisciGiri(rows){
   GIRI_CACHE={k:chiave,v:giri};
   return giri;
 }
-function viaDi(l){ const a=String(l.addr||'').split(',')[0].trim(); return a?a.replace(/\s+\d+.*$/,''):(l.comune||'zona'); }
+// il nome della zona: la via che compare piu' spesso tra le tappe (gli indirizzi dei dati sono scritti in tanti modi:
+// «105 Via Ferrucci», «Via Ferrucci 105», «1^ piano, Via ...»); se nessuna e' una via riconoscibile, il comune
+const RE_VIA=/\b(via|viale|v\.le|corso|c\.so|piazza|p\.zza|piazzale|largo|vico|vicolo|lungomare|strada|contrada|traversa|borgo)\b.*/i;
+function viaDi(l){
+  for(const pezzo of String(l.addr||'').split(',')){
+    const m=pezzo.match(RE_VIA); if(!m) continue;
+    const v=m[0].replace(/\s+(n\.?\s*)?\d+[\w\/^-]*\s*$/i,'').replace(/\s+/g,' ').trim();
+    if(v.split(' ').length>=2) return v.toLowerCase().replace(/(^|\s)(\S)/g,(x,a,c)=>a+c.toUpperCase());
+  }
+  return '';
+}
+function zonaDi(g){
+  const conta={}; g.tappe.forEach(l=>{ const v=viaDi(l); if(v) conta[v]=(conta[v]||0)+1; });
+  const v=viaDi(g.centrale), top=Object.entries(conta).sort((a,b)=>b[1]-a[1])[0];
+  return (top&&top[1]>1?top[0]:(v||(top&&top[0])||''));
+}
 // Google Maps sul telefono accetta al massimo 3 tappe intermedie (5 in tutto): i giri piu' lunghi diventano due percorsi
 function urlPercorso(tappe){
   const p=tappe.map(x=>x.lat+','+x.lon);
@@ -535,14 +556,14 @@ function linkPercorsi(tappe){
 function cardGiro(g,i){
   const tipi={}; g.tappe.forEach(l=>tipi[l.type]=(tipi[l.type]||0)+1);
   const tt=Object.entries(tipi).sort((a,b)=>b[1]-a[1]).map(([k,n])=>n+' × '+TYPES[k].label).join(' · ');
-  const raggio=Math.max(...g.tappe.map(l=>dist(g.lat,g.lon,l.lat,l.lon)));
+  let larg=0; g.tappe.forEach(x=>g.tappe.forEach(y=>{ const d=dist(x.lat,x.lon,y.lat,y.lon); if(d>larg) larg=d; }));
   const da=POS?` · a ${metri(dist(POS.lat,POS.lon,g.lat,g.lon))} da te`:'';
   const tappe=g.tappe.map((l,n)=>{ const ls=leadScore(l);
     return `<div class="tappa${(lista[l.id]||{}).s?' st-'+lista[l.id].s:''}" data-lid="${esc(l.id)}"><div class="score ${ls.classe}" style="width:40px;height:40px;font-size:15px">${ls.lead}</div>
       <div><b>${n+1}. ${esc(l.nome)}</b><div class="small">${esc(TYPES[l.type].label)} · ${esc(l.addr||l.comune||'')}${n?` · a ${metri(dist(g.tappe[n-1].lat,g.tappe[n-1].lon,l.lat,l.lon))} dalla tappa prima`:''}</div>
       <div class="act" style="margin-top:6px">${actions(l)}<a class="lnk" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query=${l.lat},${l.lon}">Mappa</a></div>${controlliLista(l.id)}</div></div>`; }).join('');
-  return `<article class="giro"><div class="girotop"><div><div class="name">Giro ${i+1}: zona ${esc(viaDi(g.centrale))}, ${esc(g.centrale.comune||'')}</div>
-    <div class="meta">${g.tappe.length} attività in ${metri(raggio*2)} di larghezza${da}: ${esc(tt)}</div></div>
+  return `<article class="giro"><div class="girotop"><div><div class="name">Giro ${i+1}: ${(z=>z?'zona '+esc(z)+', ':'')(zonaDi(g))}${esc(g.centrale.comune||'')}</div>
+    <div class="meta">${g.tappe.length} attività in ${metri(larg)} da un capo all'altro${da}: ${esc(tt)}</div></div>
     ${linkPercorsi(g.tappe)}</div>${tappe}</article>`;
 }
 function card(l){

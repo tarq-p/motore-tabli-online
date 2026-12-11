@@ -1,1 +1,0 @@
-(window.MD_T=window.MD_T||{})["63_164"]=[["83c0030c42e7","Autostrada A16 Napoli-Bari","v","travel service","","","","https://www.facebook.com/431291313580301","Cerignola",41.22259,15.97144,"Canosa di Puglia","n",74,""]];
