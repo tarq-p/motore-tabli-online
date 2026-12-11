@@ -568,7 +568,7 @@ function cardGiro(g,i){
     return `<div class="tappa${(lista[l.id]||{}).s?' st-'+lista[l.id].s:''}" data-lid="${esc(l.id)}"><div class="score ${ls.classe}" style="width:40px;height:40px;font-size:15px">${ls.lead}</div>
       <div><b>${n+1}. ${esc(l.nome)}</b><div class="small">${esc(TYPES[l.type].label)} · ${esc(l.addr||l.comune||'')}${n?` · a ${metri(dist(g.tappe[n-1].lat,g.tappe[n-1].lon,l.lat,l.lon))} dalla tappa prima`:''}</div>
       <div class="act" style="margin-top:6px">${actions(l)}<a class="lnk" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/search/?api=1&query=${l.lat},${l.lon}">Mappa</a></div>${controlliLista(l.id)}</div></div>`; }).join('');
-  return `<article class="giro"><div class="girotop"><div><div class="name">Giro ${i+1}: ${(z=>z?'zona '+esc(z)+', ':'')(zonaDi(g))}${esc(g.centrale.comune||'')}</div>
+  return `<article class="giro"><div class="girotop"><div><div class="name">Giro ${i+1}: ${[(z=>z?'zona '+esc(z):'')(zonaDi(g)), esc(g.centrale.comune||'')].filter(Boolean).join(', ')}</div>
     <div class="meta">${g.tappe.length} attività in ${metri(larg)} da un capo all'altro${da}: ${esc(tt)}</div></div>
     ${linkPercorsi(g.tappe)}</div>${tappe}</article>`;
 }
